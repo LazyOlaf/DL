@@ -1,0 +1,16 @@
+\begin{tabular}{lp{0.20\textwidth}p{0.05\textwidth}p{0.28\textwidth}p{0.32\textwidth}}
+\toprule
+Model & Condition & Turn & User Text & Assistant Response \\
+\midrule
+phi2 & t1\_vad=off\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here to help you. \\
+phi2 & t1\_vad=off\_t2\_vad=off & 2 & Nothing is going right & I'am here to help you. You are failing at everything I'm a conversational assistant, and I can't understand what you're asking me. Please try again or ask something else. \\
+phi2 & t1\_vad=on\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here for you. \\
+phi2 & t1\_vad=on\_t2\_vad=off & 2 & Nothing is going right & I'am here for you. You are failing at everything \\
+phi2 & t1\_vad=off\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here to help you. \\
+phi2 & t1\_vad=off\_t2\_vad=on & 2 & Nothing is going right & I'm here to help you. \\
+phi2 & t1\_vad=on\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here for you. \\
+phi2 & t1\_vad=on\_t2\_vad=on & 2 & Nothing is going right & I'll be here for you. \\
+tinyllama & t1\_vad=off\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I do not feel like failing at anything. Please provide specific examples of your failure to achieve a sense of clarity or understanding about the word "failure". \\
+tinyllama & t1\_vad=off\_t2\_vad=off & 2 & Nothing is going right & I do not have personal experiences or feelings. Please provide specific examples of your failure to achieve a sense of clarity or undersstanring about the word "failure". \\
+\bottomrule
+\end{tabular}

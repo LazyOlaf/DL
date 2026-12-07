@@ -1,5 +1,6 @@
 # datasets
 /IEMOCAP_full_release
+/IEMOCAP_full_release.tar.gz
 
 __pycache__/
 *.py[cod]
@@ -18,6 +19,7 @@ runs/
 
 # OS/editor
 .DS_Store
+._*
 Thumbs.db
 .idea/
 .vscode/

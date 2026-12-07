@@ -1,0 +1,203 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{longtable}
+\usepackage{hyperref}
+
+\title{Multimodal VAD Fusion for Empathetic Dialogue: \nAudio--Text Emotion Estimation and LLM Conditioning}
+
+\author{\IEEEauthorblockN{First Author, Second Author}
+\IEEEauthorblockA{Affiliation\\
+Email: \{first,second\}@example.com}
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We present a multimodal pipeline for estimating Valence--Arousal--Dominance (VAD) from audio and text, fusing the modalities, and conditioning a large language model (LLM) to produce more emotionally aligned responses without changing the LLM itself. The system combines audio emotion recognition with text-based emotion inference, explores late-fusion strategies, and evaluates pretrained versus LoRA-finetuned variants on IEMOCAP. We report consistent improvements from finetuning and show that linear-regression fusion yields the lowest mean absolute error (MAE) on the test set. We release reproducible scripts and logs to support research transparency.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Affective computing, Valence-Arousal-Dominance, multimodal fusion, LoRA, conversational AI
+\end{IEEEkeywords}
+
+\section{Introduction}
+Emotion-aware dialogue systems benefit from understanding user state from multiple signals. Audio provides paralinguistic cues, while text reflects semantic affect. We propose a practical, modular pipeline that estimates VAD from both audio and text, fuses them, and injects the fused signal into the LLM prompt. This approach avoids retraining the LLM while still enabling more empathetic responses.
+
+\textbf{Contributions:} (1) an end-to-end, reproducible VAD fusion pipeline that supports multiple pretrained audio and text models; (2) LoRA-based finetuning for both modalities; (3) a systematic fusion comparison on IEMOCAP showing best performance for linear-regression fusion; and (4) a prompt-based conditioning scheme for LLM responses that hides VAD mentions from the user.
+
+\section{Related Work}
+We build on prior work in speech emotion recognition and text-based emotion classification, as well as multimodal fusion for affective computing. We also draw on recent advances in parameter-efficient finetuning (LoRA) and instruction-tuned LLMs for dialogue.\cite{iemocap, wav2vec2, lora, mistral}
+
+\section{System Overview}
+The system has three stages: (i) ASR transcribes audio, (ii) audio and text VAD estimators produce VAD scores, and (iii) a fusion module combines VADs before injecting them into the LLM prompt.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.98\linewidth]{figures/pipeline.png}
+\caption{End-to-end pipeline for multimodal VAD estimation, fusion, and LLM conditioning.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Audio VAD}
+We use a wav2vec2-based regressor for audio VAD. The model outputs a 3-D regression vector for valence, arousal, and dominance on a 0--1 scale.
+
+\subsection{Text VAD}
+We use a text emotion classifier and map emotion labels to VAD prototypes. For regression-based text models, outputs are scaled to 0--1.
+
+\subsection{Fusion}
+We evaluate multiple late-fusion strategies: audio-only, text-only, average, weighted average, confidence-weighted, and linear regression. Linear regression learns per-dimension weights and bias from training data and applies them to audio/text predictions.
+
+\subsection{LLM Conditioning}
+The fused VAD is included in the prompt as a structured context block. We remove any model output that explicitly mentions VAD to keep responses natural.
+
+\section{Experimental Setup}
+\subsection{Dataset}
+We use IEMOCAP and map the available affect annotations to VAD. We split sessions by speaker: train on three sessions, validate on one, and test on one to prevent speaker leakage.\cite{iemocap}
+
+\subsection{Finetuning}
+We apply LoRA to the text and audio VAD models. Audio finetuning uses regression loss; text finetuning follows the model's regression or classification objective. All hyperparameters are recorded for reproducibility.
+
+\subsection{Metrics}
+We evaluate MAE for each VAD dimension and report the mean MAE across dimensions. Lower MAE indicates better VAD prediction.
+
+\section{Results}
+Table~\ref{tab:pretrained_vs_lora} summarizes pretrained vs. finetuned performance. Finetuning substantially improves both modalities.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/pretrained_vs_lora_mae.png}
+\caption{Pretrained vs. LoRA MAE (mean) on IEMOCAP test split.}
+\label{fig:pretrained_vs_lora}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Pretrained vs. LoRA finetuned VAD (IEMOCAP test set).}
+\label{tab:pretrained_vs_lora}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Model} & \textbf{MAE (mean)} & \textbf{Samples} \\
+\midrule
+Text VAD (pretrained) & 0.4762 & 2170 \\
+Text VAD (LoRA) & 0.1439 & 2170 \\
+Audio VAD (pretrained) & 0.4294 & 2170 \\
+Audio VAD (LoRA) & 0.1253 & 2170 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:fusion} compares fusion strategies (rerun with LoRA audio/text). Linear regression yields the best MAE.
+Per-utterance fusion residuals are archived in \texttt{runs/vad\_fusion\_compare\_20260120\_rerun\_per\_utterance.csv} and \texttt{runs/vad\_fusion\_compare\_20260120\_per\_utterance.csv}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/fusion_mae_mean.png}
+\caption{Fusion method comparison (MAE mean).}
+\label{fig:fusion_mae}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Fusion comparison (IEMOCAP test set).}
+\label{tab:fusion}
+\footnotesize
+\input{tables/fusion_compare_rerun}
+\end{table}
+
+\section{Model Selection Experiments}
+Table~\ref{tab:text_models} compares text VAD backbones. Table~\ref{tab:audio_models} reports audio VAD model evaluations on a fixed sample subset.
+
+\begin{table}[t]
+\centering
+\caption{Text VAD model comparison (IEMOCAP test split).}
+\label{tab:text_models}
+\footnotesize
+\input{tables/text_vad_models}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/text_vad_models_mae.png}
+\caption{Text VAD model MAE comparison (lower is better).}
+\label{fig:text_models}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\caption{Audio VAD model comparison (IEMOCAP subset, 80 samples).}
+\label{tab:audio_models}
+\footnotesize
+\input{tables/audio_vad_models}
+\end{table}
+
+\section{LLM Prompt Conditioning Evaluation}
+We evaluate prompt conditioning in two settings. First, the VAD benchmark compares ``with emotion'' versus ``without emotion'' prompts across scenarios and turns, summarizing length, lexical diversity, empathy markers, and VAD leakage. Second, the VAD prompt variant benchmark compares no-VAD, audio-VAD, and text-VAD prompts and reports response length and empty-response counts.
+The benchmarks include phi2 and tinyllama across multiple seeds/temperatures, plus a mistral run at temperature 0.2 and seed 1 (n\_ctx=1024, max tokens=80).
+Appendix Tables~\ref{tab:llm_effects} and~\ref{tab:llm_vad_variants} report the quantitative summaries.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{figures/llm_vad_prompt_lengths.png}
+\caption{LLM prompt variants: mean response length by model and condition.}
+\label{fig:llm_prompt_lengths}
+\end{figure}
+
+Full per-utterance metrics are stored in the run artifacts (e.g., \texttt{runs/vad\_benchmark\_20260120\_025214} and \texttt{runs/llm\_vad\_benchmark\_20260120\_044959}).
+
+\section{Discussion}
+\section{Discussion}
+The results show that LoRA finetuning significantly improves VAD estimates and that linear-regression fusion further reduces error. The pipeline offers a practical route to emotion-aware LLM responses without altering the underlying LLM weights, enabling deployment with existing models.
+
+\section{Limitations and Ethics}
+VAD estimates are imperfect and can reflect dataset biases. Any deployment should include monitoring, disclaimers, and safeguards for sensitive contexts. The system does not provide clinical advice.
+
+\section{Conclusion}
+We presented a multimodal VAD fusion pipeline with LoRA finetuning and LLM conditioning. The approach improves VAD estimation and provides a lightweight mechanism to shape conversational tone.
+
+\section*{Acknowledgments}
+This work used the IEMOCAP dataset and open-source libraries from the research community.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\appendices
+\section{Additional Tables}
+\begin{table*}[t]
+\centering
+\caption{VAD benchmark effect summary: mean differences between ``with emotion'' and ``without emotion'' prompts (positive values indicate increases with emotion prompts).}
+\label{tab:llm_effects}
+\scriptsize
+\input{tables/llm_effect_summary}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{LLM VAD prompt variant summary: mean response lengths and empty response counts.}
+\label{tab:llm_vad_variants}
+\scriptsize
+\input{tables/llm_vad_benchmark_summary}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Fusion comparison (initial run).}
+\label{tab:fusion_initial}
+\scriptsize
+\input{tables/fusion_compare_initial}
+\end{table*}
+
+\begin{table*}[t]
+\centering
+\caption{Fusion comparison (rerun with LoRA audio/text).}
+\label{tab:fusion_rerun}
+\scriptsize
+\input{tables/fusion_compare_rerun}
+\end{table*}
+
+\section{Qualitative Responses}
+\input{tables/llm_qualitative_table}
+
+\end{document}

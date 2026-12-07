@@ -20,6 +20,8 @@ class TurnRecord:
     audio_wav_path: str
     asr_text: str
     vad: VAD | None
+    vad_audio: VAD | None
+    vad_text: VAD | None
     llm_prompt: str
     llm_config: LLMConfig
     llm_response: str
@@ -27,6 +29,8 @@ class TurnRecord:
     def to_dict(self) -> dict:
         d = asdict(self)
         d["vad"] = asdict(self.vad) if self.vad else None
+        d["vad_audio"] = asdict(self.vad_audio) if self.vad_audio else None
+        d["vad_text"] = asdict(self.vad_text) if self.vad_text else None
         d["llm_config"] = asdict(self.llm_config)
         return d
 

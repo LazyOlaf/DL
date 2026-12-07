@@ -6,11 +6,13 @@ import time
 import numpy as np
 
 from dlchat.affect import AffectModel, VAD
+from dlchat.clean import strip_vad_mentions
 from dlchat.asr import ASR
 from dlchat.audio import mic_frames, segment_utterances
-from dlchat.llm import LLM, LLMConfig, build_prompt
+from dlchat.llm import LLM, LLMConfig, build_llama3_prompt, build_phi2_prompt, build_prompt, build_tinyllama_prompt
 from dlchat.logging import RunLogger, TurnRecord
 from dlchat.prompts import EMOTION_SYSTEM_PROMPT, PLAIN_SYSTEM_PROMPT, format_vad_context
+from dlchat.text_vad import TextVADModel
 
 
 def _pcm16_to_float32(pcm16: bytes) -> np.ndarray:
@@ -25,6 +27,39 @@ def _ema(prev: VAD | None, cur: VAD, alpha: float = 0.30) -> VAD:
         valence=alpha * cur.valence + (1 - alpha) * prev.valence,
         arousal=alpha * cur.arousal + (1 - alpha) * prev.arousal,
         dominance=alpha * cur.dominance + (1 - alpha) * prev.dominance,
+    )
+
+
+def _fuse_vad(audio_vad: VAD | None, text_vad: VAD | None, mode: str, audio_weight: float) -> VAD | None:
+    if mode == "audio":
+        return audio_vad
+    if mode == "text":
+        return text_vad
+
+    if audio_vad is None:
+        return text_vad
+    if text_vad is None:
+        return audio_vad
+
+    if mode == "avg":
+        w = 0.5
+    elif mode == "weighted":
+        w = max(0.0, min(1.0, audio_weight))
+    else:
+        raise ValueError(f"Unknown vad_fusion mode: {mode}")
+
+    return VAD(
+        valence=w * audio_vad.valence + (1 - w) * text_vad.valence,
+        arousal=w * audio_vad.arousal + (1 - w) * text_vad.arousal,
+        dominance=w * audio_vad.dominance + (1 - w) * text_vad.dominance,
+    )
+
+
+def _to_neg1_1(vad: VAD) -> VAD:
+    return VAD(
+        valence=2 * vad.valence - 1,
+        arousal=2 * vad.arousal - 1,
+        dominance=2 * vad.dominance - 1,
     )
 
 
@@ -55,8 +90,18 @@ def _init_tts():
 def run_realtime(
     *,
     llm_gguf_path: str,
+    llm_format: str,
     asr_model: str,
+    asr_device: str,
+    asr_compute_type: str,
     affect_model_id: str,
+    text_vad_enabled: bool,
+    text_vad_model_id: str,
+    text_vad_device: str,
+    text_vad_scale: str,
+    vad_fusion: str,
+    vad_audio_weight: float,
+    vad_range: str,
     audio_device: int | None,
     vad_mode: int,
     sample_rate: int,
@@ -83,12 +128,15 @@ def run_realtime(
     print("[DLChat] Speak into your microphone. Ctrl+C to exit.\n")
 
     logger = RunLogger.create()
-    asr = ASR(model=asr_model)
+    asr = ASR(model=asr_model, device=asr_device, compute_type=asr_compute_type)
     llm = LLM(model_path=llm_gguf_path, n_ctx=n_ctx, seed=seed)
 
     affect = None
     if emotion_enabled:
         affect = AffectModel(model_id=affect_model_id)
+    text_vad = None
+    if text_vad_enabled:
+        text_vad = TextVADModel(model_id=text_vad_model_id, device=text_vad_device, scale=text_vad_scale)
 
     speak_fn = _init_tts() if tts_enabled else None
     if tts_enabled and speak_fn is None:
@@ -108,6 +156,17 @@ def run_realtime(
     prev_vad: VAD | None = None
     system_prompt = EMOTION_SYSTEM_PROMPT if emotion_enabled else PLAIN_SYSTEM_PROMPT
 
+    if llm_format == "mistral":
+        prompt_builder = build_prompt
+    elif llm_format == "tinyllama":
+        prompt_builder = build_tinyllama_prompt
+    elif llm_format == "phi2":
+        prompt_builder = build_phi2_prompt
+    elif llm_format == "llama3":
+        prompt_builder = build_llama3_prompt
+    else:
+        raise ValueError(f"Unknown llm_format: {llm_format}")
+
     frames = mic_frames(sample_rate=sample_rate, frame_ms=frame_ms, device=audio_device)
     utterances = segment_utterances(
         frames,
@@ -125,36 +184,59 @@ def run_realtime(
         asr_text = asr.transcribe(audio_f32, sample_rate=sample_rate)
 
         vad_pred = None
+        text_vad_pred = None
         if emotion_enabled and affect is not None:
             vad_pred = affect.predict(audio_f32, sample_rate=sample_rate)
             smooth_vad = _ema(smooth_vad, vad_pred)
+        if text_vad is not None:
+            text_vad_pred = text_vad.predict(asr_text)
+
+        fused_vad = _fuse_vad(smooth_vad, text_vad_pred, vad_fusion, vad_audio_weight) if emotion_enabled else None
+
+        if fused_vad:
+            vad_for_prompt = fused_vad
+            if vad_range == "neg1_1":
+                vad_for_prompt = _to_neg1_1(fused_vad)
+
             vad_context = format_vad_context(
-                smooth_vad.valence, smooth_vad.arousal, smooth_vad.dominance,
+                vad_for_prompt.valence, vad_for_prompt.arousal, vad_for_prompt.dominance,
                 prev_vad.valence if prev_vad else None,
                 prev_vad.arousal if prev_vad else None,
                 prev_vad.dominance if prev_vad else None,
             )
             user_block = f"{vad_context}\n\n{asr_text}"
-            prev_vad = smooth_vad
+            prev_vad = fused_vad
         else:
             user_block = asr_text
 
-        prompt = build_prompt(system_prompt=system_prompt, history=history, user_message=user_block)
+        prompt = prompt_builder(system_prompt=system_prompt, history=history, user_message=user_block)
 
         # Trim history if needed
         while llm.count_tokens(prompt) > (n_ctx - max_new_tokens - 256) and history:
             history = history[1:]
-            prompt = build_prompt(system_prompt=system_prompt, history=history, user_message=user_block)
+            prompt = prompt_builder(system_prompt=system_prompt, history=history, user_message=user_block)
 
         t0 = time.time()
         response = llm.complete(prompt, config=config)
+        response = strip_vad_mentions(response)
         latency_s = time.time() - t0
 
         print("\n" + "=" * 60)
         print(f"Turn {turn_id} | {latency_s:.2f}s | {audio_path}")
         print(f"You: {asr_text}")
-        if smooth_vad:
-            print(f"VAD: V={smooth_vad.valence:.2f} A={smooth_vad.arousal:.2f} D={smooth_vad.dominance:.2f}")
+        if fused_vad:
+            if text_vad_pred is not None:
+                print(
+                    f"VAD audio: V={smooth_vad.valence:.2f} A={smooth_vad.arousal:.2f} D={smooth_vad.dominance:.2f}"
+                )
+                print(
+                    f"VAD text:  V={text_vad_pred.valence:.2f} A={text_vad_pred.arousal:.2f} D={text_vad_pred.dominance:.2f}"
+                )
+                print(
+                    f"VAD fused: V={fused_vad.valence:.2f} A={fused_vad.arousal:.2f} D={fused_vad.dominance:.2f}"
+                )
+            else:
+                print(f"VAD: V={fused_vad.valence:.2f} A={fused_vad.arousal:.2f} D={fused_vad.dominance:.2f}")
         print(f"\nAssistant: {response}")
 
         if speak_fn:
@@ -166,7 +248,9 @@ def run_realtime(
             t_end=utt.t_end,
             audio_wav_path=str(audio_path),
             asr_text=asr_text,
-            vad=smooth_vad,
+            vad=fused_vad,
+            vad_audio=smooth_vad,
+            vad_text=text_vad_pred,
             llm_prompt=prompt,
             llm_config=config,
             llm_response=response,

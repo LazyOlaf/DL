@@ -1,5 +1,5 @@
 import unittest
-from dlchat.llm import build_prompt, build_tinyllama_prompt
+from dlchat.llm import build_phi2_prompt, build_prompt, build_tinyllama_prompt
 
 
 class PromptTests(unittest.TestCase):
@@ -18,6 +18,11 @@ class PromptTests(unittest.TestCase):
         self.assertIn("<|system|>", prompt)
         self.assertIn("<|user|>", prompt)
         self.assertIn("<|assistant|>", prompt)
+
+    def test_phi2_format(self):
+        prompt = build_phi2_prompt(system_prompt="SYS", history=[], user_message="USER")
+        self.assertIn("Instruct:", prompt)
+        self.assertIn("Output:", prompt)
 
 
 if __name__ == "__main__":

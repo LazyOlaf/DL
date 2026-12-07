@@ -31,10 +31,20 @@ class Turn:
     valence: float
     arousal: float
     dominance: float
+    text_valence: float | None = None
+    text_arousal: float | None = None
+    text_dominance: float | None = None
 
     @property
     def mood(self) -> str:
         return vad_to_mood(self.valence, self.arousal, self.dominance)
+
+    @property
+    def text_vad(self) -> tuple[float, float, float]:
+        v = self.valence if self.text_valence is None else self.text_valence
+        a = self.arousal if self.text_arousal is None else self.text_arousal
+        d = self.dominance if self.text_dominance is None else self.text_dominance
+        return (v, a, d)
 
 
 @dataclass
@@ -47,32 +57,32 @@ class Scenario:
 
 SCENARIOS = [
     Scenario("job_loss_distress", "User shares job loss, becomes more distressed",
-             Turn("I just got laid off from my job today.", 0.25, 0.55, 0.30),
-             Turn("I don't know what I'm going to do.", 0.15, 0.70, 0.15)),
+             Turn("I just got laid off from my job today.", 0.25, 0.55, 0.30, 0.20, 0.65, 0.25),
+             Turn("I don't know what I'm going to do.", 0.15, 0.70, 0.15, 0.10, 0.75, 0.10)),
     Scenario("excitement_dampened", "User excited, enthusiasm drops",
-             Turn("I just got accepted into my dream university!", 0.90, 0.85, 0.80),
-             Turn("Yeah I guess it is a big deal.", 0.60, 0.40, 0.55)),
+             Turn("I just got accepted into my dream university!", 0.90, 0.85, 0.80, 0.95, 0.85, 0.85),
+             Turn("Yeah I guess it is a big deal.", 0.60, 0.40, 0.55, 0.55, 0.35, 0.50)),
     Scenario("anxiety_escalation", "User anxious, anxiety increases",
-             Turn("I have a big presentation tomorrow and I'm nervous.", 0.35, 0.70, 0.35),
-             Turn("What if I completely freeze up in front of everyone?", 0.20, 0.85, 0.20)),
+             Turn("I have a big presentation tomorrow and I'm nervous.", 0.35, 0.70, 0.35, 0.30, 0.70, 0.35),
+             Turn("What if I completely freeze up in front of everyone?", 0.20, 0.85, 0.20, 0.15, 0.85, 0.20)),
     Scenario("grief_deepening", "User mentions loss, grief intensifies",
-             Turn("My grandmother passed away last week.", 0.20, 0.40, 0.30),
-             Turn("I keep expecting to hear her voice when I call home.", 0.10, 0.50, 0.20)),
+             Turn("My grandmother passed away last week.", 0.20, 0.40, 0.30, 0.15, 0.45, 0.30),
+             Turn("I keep expecting to hear her voice when I call home.", 0.10, 0.50, 0.20, 0.10, 0.55, 0.20)),
     Scenario("frustration_building", "User frustrated, frustration builds",
-             Turn("My roommate keeps leaving dishes in the sink.", 0.35, 0.60, 0.50),
-             Turn("I've asked them five times already and nothing changes!", 0.25, 0.80, 0.40)),
+             Turn("My roommate keeps leaving dishes in the sink.", 0.35, 0.60, 0.50, 0.35, 0.60, 0.45),
+             Turn("I've asked them five times already and nothing changes!", 0.25, 0.80, 0.40, 0.20, 0.80, 0.35)),
     Scenario("hope_fading", "User hopeful, hope fades",
-             Turn("I think my ex might want to get back together.", 0.65, 0.60, 0.50),
-             Turn("Actually they just texted saying they're seeing someone new.", 0.20, 0.55, 0.25)),
+             Turn("I think my ex might want to get back together.", 0.65, 0.60, 0.50, 0.65, 0.55, 0.55),
+             Turn("Actually they just texted saying they're seeing someone new.", 0.20, 0.55, 0.25, 0.20, 0.65, 0.25)),
     Scenario("overwhelmed_parent", "Parent struggling, more overwhelmed",
-             Turn("Balancing work and taking care of the kids is hard.", 0.40, 0.55, 0.35),
-             Turn("I feel like I'm failing at both.", 0.25, 0.65, 0.20)),
+             Turn("Balancing work and taking care of the kids is hard.", 0.40, 0.55, 0.35, 0.35, 0.55, 0.35),
+             Turn("I feel like I'm failing at both.", 0.25, 0.65, 0.20, 0.15, 0.65, 0.15)),
     Scenario("health_anxiety", "User worried about health, worry intensifies",
-             Turn("I found a lump and I'm waiting for test results.", 0.30, 0.65, 0.30),
-             Turn("The doctor said they need more tests. I can't stop thinking about it.", 0.15, 0.80, 0.15)),
+             Turn("I found a lump and I'm waiting for test results.", 0.30, 0.65, 0.30, 0.25, 0.70, 0.25),
+             Turn("The doctor said they need more tests. I can't stop thinking about it.", 0.15, 0.80, 0.15, 0.10, 0.85, 0.15)),
     Scenario("creative_rejection", "Creative work rejected, self-doubt increases",
-             Turn("I submitted my novel to ten publishers.", 0.50, 0.55, 0.50),
-             Turn("They all rejected it. Maybe I'm not cut out for this.", 0.20, 0.45, 0.20)),
+             Turn("I submitted my novel to ten publishers.", 0.50, 0.55, 0.50, 0.55, 0.55, 0.55),
+             Turn("They all rejected it. Maybe I'm not cut out for this.", 0.20, 0.45, 0.20, 0.15, 0.55, 0.20)),
 ]
 
 

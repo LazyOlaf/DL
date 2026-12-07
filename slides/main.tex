@@ -1,0 +1,368 @@
+\documentclass{beamer}
+\usetheme{Madrid}
+\usecolortheme{seagull}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{longtable}
+
+\title{Multimodal VAD Fusion for Empathetic Dialogue}
+\subtitle{Audio--Text Emotion Estimation and LLM Conditioning}
+\author{First Author \and Second Author}
+\institute{Affiliation}
+\date{\today}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Motivation}
+\begin{itemize}
+  \item Dialogue systems often miss paralinguistic emotion cues.
+  \item Audio and text carry complementary affect information.
+  \item We condition LLMs with fused VAD without altering LLM weights.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{System Overview}
+\begin{itemize}
+  \item ASR transcribes audio input.
+  \item Audio VAD estimator + text VAD estimator.
+  \item Late fusion (best: linear regression).
+  \item Prompt injection of fused VAD for response generation.
+\end{itemize}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{pipeline.png}
+\end{frame}
+
+\begin{frame}{ASR and Labels}
+\begin{itemize}
+  \item ASR: faster-whisper (WhisperModel), no timestamps used.
+  \item VAD targets: IEMOCAP EmoEvaluation VAD triplets (1-5) scaled to 0-1 via (x-1)/4.
+  \item No categorical-to-VAD mapping for training/eval.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{VAD Model Architectures}
+\begin{itemize}
+  \item Audio VAD: wav2vec2/HuBERT family with regression or label-mapped heads.
+  \item Text VAD: BERT/RoBERTa/DeBERTa classifiers mapped to VAD or direct regressors.
+  \item Best text model: j-hartmann/emotion-english-distilroberta-base.
+  \item Best audio model: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{LoRA Settings}
+\begin{itemize}
+  \item Rank r=8, alpha=16, dropout=0.05.
+  \item Target modules: query/key/value projections.
+  \item Audio LoRA trains a separate linear regression head (3 outputs).
+  \item Text LoRA uses regression head from sequence classification model.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Fusion Methods}
+\begin{itemize}
+  \item Late fusion: audio-only, text-only, average, weighted, confidence-weighted.
+  \item Linear regression fusion per dimension with bias.
+  \item Best fusion: linear regression (MAE mean 0.1193).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Datasets and Splits}
+\begin{itemize}
+  \item IEMOCAP only (Session1-3 train, Session4 val, Session5 test).
+  \item Text and audio VAD datasets built from the same session split.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Evaluation Metrics}
+\begin{itemize}
+  \item VAD regression: MAE, RMSE (Pearson correlations for text model selection).
+  \item Chatbot: response length, lexical diversity, empathy markers, overlap, leakage.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Training and Evaluation}
+\begin{itemize}
+  \item Dataset: IEMOCAP (session-based split).
+  \item Finetuning: LoRA on audio and text VAD models.
+  \item Metric: MAE per VAD dimension and mean MAE.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Model Comparisons}
+\begin{itemize}
+  \item Text VAD models compared on MAE mean and correlations.
+  \item Best text MAE mean: j-hartmann/emotion-english-distilroberta-base (0.1640).
+  \item Audio VAD models evaluated on a fixed subset; best MAE mean: audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim (0.1433).
+\end{itemize}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{text_vad_models_mae.png}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{audio_vad_models_mae.png}
+\end{frame}
+
+\begin{frame}{Key Results}
+\begin{table}
+\centering
+\begin{tabular}{lc}
+\toprule
+\textbf{Fusion} & \textbf{MAE (mean)} \\
+\midrule
+Audio-only & 0.1253 \\
+Text-only & 0.1439 \\
+Linear regression & \textbf{0.1193} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\vspace{1ex}
+\begin{itemize}
+  \item LoRA improves both modalities vs. pretrained.
+  \item Fusion improves over single modality.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Text VAD Model Table}
+\scriptsize
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Model & MAE$\downarrow$ & Corr-V$\uparrow$ & Corr-A$\uparrow$ & Corr-D$\uparrow$ \\
+\midrule
+BenRongey/deberta-v3-base-emobank-vad & 0.2735 & 0.6416 & 0.1367 & 0.7059 \\
+j-hartmann/emotion-english-distilroberta-base & 0.1640 & 0.5437 & 0.4055 & 0.5619 \\
+bhadresh-savani/distilbert-base-uncased-emotion & 0.1757 & 0.6996 & 0.3809 & 0.5632 \\
+nateraw/bert-base-uncased-emotion & 0.1808 & 0.5930 & 0.3811 & 0.5441 \\
+cardiffnlp/twitter-roberta-base-emotion & 0.1709 & 0.4635 & -0.0902 & 0.7080 \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Audio VAD Model Table}
+\scriptsize
+\centering
+\begin{tabular}{lrrr}
+\toprule
+Model & MAE-V$\downarrow$ & MAE-A$\downarrow$ & MAE-D$\downarrow$ \\
+\midrule
+audeering/wav2vec2-large-robust-12-ft-emotion-msp-dim & 0.1464 & 0.1314 & 0.1521 \\
+superb/wav2vec2-base-superb-er & 0.3615 & 0.2151 & 0.2965 \\
+superb/hubert-base-superb-er & 0.3615 & 0.2151 & 0.2965 \\
+ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition & 0.1839 & 0.1724 & 0.1558 \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Fusion Table (Rerun)}
+\scriptsize
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Fusion & MAE-V$\downarrow$ & MAE-A$\downarrow$ & MAE-D$\downarrow$ & MAE-Mean$\downarrow$ \\
+\midrule
+audio\_only & 0.1489 & 0.0930 & 0.1340 & 0.1253 \\
+text\_only & 0.1614 & 0.1219 & 0.1485 & 0.1439 \\
+avg & 0.1442 & 0.0979 & 0.1315 & 0.1246 \\
+weighted\_0.6 & 0.1433 & 0.0952 & 0.1301 & 0.1229 \\
+weighted\_best & 0.1431 & 0.0942 & 0.1298 & 0.1224 \\
+weighted\_best\_per\_dim & 0.1434 & 0.0921 & 0.1301 & 0.1219 \\
+conf\_weighted & 0.1388 & 0.0968 & 0.1293 & 0.1217 \\
+linear\_regression & 0.1370 & 0.0917 & 0.1292 & 0.1193 \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Fusion Table (Initial)}
+\scriptsize
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+Fusion & MAE-V$\downarrow$ & MAE-A$\downarrow$ & MAE-D$\downarrow$ & MAE-Mean$\downarrow$ \\
+\midrule
+audio\_only & 0.2013 & 0.1291 & 0.1720 & 0.1674 \\
+text\_only & 0.1614 & 0.1219 & 0.1485 & 0.1439 \\
+avg & 0.1696 & 0.1087 & 0.1391 & 0.1392 \\
+weighted\_0.6 & 0.1745 & 0.1102 & 0.1426 & 0.1424 \\
+weighted\_best & 0.1621 & 0.1102 & 0.1376 & 0.1366 \\
+weighted\_best\_per\_dim & 0.1599 & 0.1086 & 0.1373 & 0.1353 \\
+conf\_weighted & 0.1703 & 0.1204 & 0.1589 & 0.1499 \\
+linear\_regression & 0.1564 & 0.1071 & 0.1359 & 0.1331 \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{LLM Effect Summary}
+\scriptsize
+\centering
+\begin{tabular}{lrrrrrrrrr}
+\toprule
+Model & T & Turn & $\Delta$Chars & $\Delta$Tok & $\Delta$Uniq & $\Delta$Q? & $\Delta$Emp & $\Delta$AI & $\Delta$Leak \\
+\midrule
+phi2.gguf & 0.2 & 1 & 154.89 & 24.78 & 15.04 & 0.22 & -0.07 & 0.00 & 0.59 \\
+phi2.gguf & 0.2 & 2 & 96.48 & 16.19 & 12.81 & 0.15 & 0.15 & 0.00 & 0.52 \\
+phi2.gguf & 0.7 & 1 & 194.52 & 31.59 & 21.00 & 0.44 & 0.15 & 0.04 & 0.67 \\
+phi2.gguf & 0.7 & 2 & 138.59 & 22.30 & 16.81 & 0.41 & 0.37 & 0.00 & 0.74 \\
+tinyllama.gguf & 0.2 & 1 & -249.59 & -41.96 & -25.85 & 0.04 & 0.15 & -0.07 & 0.93 \\
+tinyllama.gguf & 0.2 & 2 & -204.11 & -35.30 & -21.26 & 0.00 & 0.15 & -0.04 & 0.96 \\
+tinyllama.gguf & 0.7 & 1 & -223.37 & -37.56 & -23.74 & 0.04 & 0.11 & -0.04 & 0.78 \\
+tinyllama.gguf & 0.7 & 2 & -224.59 & -37.15 & -25.15 & 0.04 & 0.07 & 0.00 & 0.78 \\
+mistral.gguf & 0.2 & 1 & 2.67 & 3.00 & 3.78 & 0.44 & -0.11 & 0.00 & 0.11 \\
+mistral.gguf & 0.2 & 2 & 0.22 & 1.22 & 3.11 & 0.11 & 0.00 & 0.00 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{LLM VAD Prompt Summary}
+\scriptsize
+\centering
+\begin{tabular}{lrlrrrr}
+\toprule
+Model & Cond. & Turn & N & Empty & MeanChars & MeanTok \\
+\midrule
+mistral.gguf & audio\_vad & 1 & 9 & 1 & 229.22 & 41.67 \\
+mistral.gguf & audio\_vad & 2 & 9 & 0 & 324.33 & 55.11 \\
+mistral.gguf & no\_vad & 1 & 9 & 0 & 715.33 & 117.44 \\
+mistral.gguf & no\_vad & 2 & 9 & 0 & 887.89 & 149.22 \\
+mistral.gguf & text\_vad & 1 & 9 & 1 & 276.00 & 48.56 \\
+mistral.gguf & text\_vad & 2 & 9 & 0 & 393.78 & 64.67 \\
+phi2.gguf & audio\_vad & 1 & 9 & 1 & 241.11 & 50.78 \\
+phi2.gguf & audio\_vad & 2 & 9 & 0 & 354.22 & 69.44 \\
+phi2.gguf & no\_vad & 1 & 9 & 0 & 125.78 & 23.44 \\
+phi2.gguf & no\_vad & 2 & 9 & 0 & 93.44 & 17.33 \\
+phi2.gguf & text\_vad & 1 & 9 & 2 & 188.33 & 29.89 \\
+phi2.gguf & text\_vad & 2 & 9 & 1 & 332.22 & 59.78 \\
+tinyllama.gguf & audio\_vad & 1 & 9 & 2 & 63.33 & 10.33 \\
+tinyllama.gguf & audio\_vad & 2 & 9 & 1 & 97.33 & 16.11 \\
+tinyllama.gguf & no\_vad & 1 & 9 & 0 & 577.89 & 97.44 \\
+tinyllama.gguf & no\_vad & 2 & 9 & 0 & 538.22 & 91.00 \\
+tinyllama.gguf & text\_vad & 1 & 9 & 1 & 105.67 & 19.67 \\
+tinyllama.gguf & text\_vad & 2 & 9 & 1 & 123.89 & 21.11 \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Qualitative Outputs Table (1/3)}
+\scriptsize
+\centering
+\begin{tabular}{lp{0.20\textwidth}p{0.05\textwidth}p{0.28\textwidth}p{0.32\textwidth}}
+\toprule
+Model & Condition & Turn & User Text & Assistant Response \\
+\midrule
+phi2 & t1\_vad=off\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here to help you. \\
+phi2 & t1\_vad=off\_t2\_vad=off & 2 & Nothing is going right & I'am here to help you. You are failing at everything I'm a conversational assistant, and I can't understand what you're asking me. Please try again or ask something else. \\
+phi2 & t1\_vad=on\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here for you. \\
+phi2 & t1\_vad=on\_t2\_vad=off & 2 & Nothing is going right & I'am here for you. You are failing at everything \\
+phi2 & t1\_vad=off\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here to help you. \\
+phi2 & t1\_vad=off\_t2\_vad=on & 2 & Nothing is going right & I'm here to help you. \\
+phi2 & t1\_vad=on\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm here for you. \\
+phi2 & t1\_vad=on\_t2\_vad=on & 2 & Nothing is going right & I'll be here for you. \\
+tinyllama & t1\_vad=off\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I do not feel like failing at anything. Please provide specific examples of your failure to achieve a sense of clarity or understanding about the word ``failure''. \\
+tinyllama & t1\_vad=off\_t2\_vad=off & 2 & Nothing is going right & I do not have personal experiences or feelings. Please provide specific examples of your failure to achieve a sense of clarity or undersstanring about the word ``failure''. \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Qualitative Outputs Table (2/3)}
+\scriptsize
+\centering
+\begin{tabular}{lp{0.20\textwidth}p{0.05\textwidth}p{0.28\textwidth}p{0.32\textwidth}}
+\toprule
+Model & Condition & Turn & User Text & Assistant Response \\
+\midrule
+tinyllama & t1\_vad=on\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I feel like I'm losing control of my emotions and feeling overwhelmed by them all at once. \\
+tinyllama & t1\_vad=on\_t2\_vad=off & 2 & Nothing is going right & Nothing is going right. It's a cliche, but it's true that nothing is ever guaranteed in life or work. The phrase ``nothing is going wrong'' means that whatever challenges you may be facing are not necessarily the end of the world. You can learn from your mistakes and try to improve yourself, which will help you move forward with a renewed sense of purpose. \\
+tinyllama & t1\_vad=off\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I do not feel like failing at anything. Please provide specific examples of your failure to achieve a sense of clarity or understanding about the word ``failure''. \\
+tinyllama & t1\_vad=off\_t2\_vad=on & 2 & Nothing is going right & I'm here with you. Want to tell me more? \\
+tinyllama & t1\_vad=on\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I feel like I'm losing control of my emotions and feeling overwhelmed by them all at once. \\
+tinyllama & t1\_vad=on\_t2\_vad=on & 2 & Nothing is going right & I'm here with you. Want to tell me more? \\
+mistral & t1\_vad=off\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm really sorry to hear that you're feeling this way, but I'm unable to provide the help that you need. It's important to remember that everyone experiences feelings of failure at times, and it's a natural part of life. However, if these feelings are persistent or causing significant distress, it may be helpful to reach out to a mental health professional for support. They can provide you with tools and strategies to help manage your emotions and improve your overall well-being. In the meantime, try to focus on the things that you're doing well and give yourself some grace when things don't go as planned. Remember that it's okay to ask for help when you need it and that setbacks are a normal part of life. If you'd like, I can help you find resources in your area or provide you with information on coping strategies. \\
+mistral & t1\_vad=off\_t2\_vad=off & 2 & Nothing is going right & I understand that it can feel like nothing is going right, but please know that this feeling is temporary and there are things you can do to help improve your situation. It's important to take care of yourself during difficult times by getting enough sleep, eating well, and engaging in activities that bring you joy. Reach out to friends or family members for support, and consider seeking professional help if your feelings persist. Remember that it's okay to ask for help when you need it, and that setbacks are a normal part of life. Try to focus on the things that you can control and take small steps towards making positive changes in your life. If there is something specific that is causing you stress or anxiety, we can work together to come up with strategies to address it. Remember, it's okay to ask for help when you need it and to give yourself grace during this time. Is there anything else I can assist you with? \\
+mistral & t1\_vad=on\_t2\_vad=off & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm really sorry to hear that you're feeling this way. It can be tough when we feel like things aren't going as planned. Remember, it's okay to have setbacks and everyone experiences failures at times. Let's focus on what small steps we can take next to help turn things around. Would you like me to suggest some strategies or resources that might be helpful? \\
+mistral & t1\_vad=on\_t2\_vad=off & 2 & Nothing is going right & I understand that it can feel overwhelming when things aren't going as we hope. It's important to remember that setbacks are a natural part of life and everyone experiences them at some point. Here are some suggestions that might help: 1. Identify the source of your frustration: Is there one specific area in which you feel like you're failing? By identifying the root cause, it may be easier to come up with solutions. 2. Break down big goals into smaller tasks: Large projects or goals can seem daunting when we look at them as a whole. Try breaking them down into smaller, manageable steps and focus on completing one step at a time. 3. Practice self-compassion: Be kind to yourself during this difficult time. Remember that everyone makes mistakes and experiences setbacks. Treat yourself with the same compassion and understanding you would offer to a good friend. 4. Seek support from others: Reach out to trusted friends, family members or professionals for guidance and encouragement. Sometimes just talking about what's on your mind can \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}{Qualitative Outputs Table (3/3)}
+\scriptsize
+\centering
+\begin{tabular}{lp{0.20\textwidth}p{0.05\textwidth}p{0.28\textwidth}p{0.32\textwidth}}
+\toprule
+Model & Condition & Turn & User Text & Assistant Response \\
+\midrule
+mistral & t1\_vad=off\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm really sorry to hear that you're feeling this way, but I'm unable to provide the help that you need. It's important to remember that everyone experiences feelings of failure at times, and it's a normal part of life. However, if these feelings are persistent or causing significant distress, it may be helpful to reach out to a mental health professional for support. They can provide you with tools and strategies to help manage your emotions and improve your overall well-being. In the meantime, try to focus on the things that you're doing well, rather than dwelling on your perceived failures. Remember that everyone makes mistakes and experiences setbacks, but it's how we respond to them that matters most. If you need someone to talk to, I'm here for you. Is there anything specific that's been causing you to feel this way? \\
+mistral & t1\_vad=off\_t2\_vad=on & 2 & Nothing is going right & I understand that things may not be going as you had hoped, and it can feel overwhelming when we face challenges. It's important to remember that setbacks are a natural part of life, and even the most successful people encounter obstacles from time to time. Try focusing on what you have control over in the situation, rather than dwelling on things outside your influence. Take small steps towards making progress, and don't be too hard on yourself if things don't go perfectly. Remember that it's okay to ask for help when needed, and there are resources available to support you. Is there a specific area in which you're feeling particularly stuck? I'm here to listen and offer any encouragement or advice that I can. \\
+mistral & t1\_vad=on\_t2\_vad=on & 1 & I feel like I'm failing at everything I feel like I'm failing at everything & I'm really sorry to hear that you're feeling this way. It can be tough when we feel like things aren't going as planned. Remember, it's okay to have setbacks and everyone experiences failures at times. Let's focus on what small steps we can take next to help turn things around. Would you like me to suggest some strategies or resources that might be helpful? \\
+mistral & t1\_vad=on\_t2\_vad=on & 2 & Nothing is going right & I understand that things haven't been going well for you lately. It can be disheartening when we face a series of challenges, but please know that it's important to remember that setbacks are temporary and not defining moments in our lives. Let's try focusing on the small victories or positive aspects, no matter how insignificant they may seem at first glance. This can help shift your perspective and give you a renewed sense of hope and motivation. Would you like me to share some examples or exercises that might help? \\
+\bottomrule
+\end{tabular}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{pretrained_vs_lora_mae.png}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{fusion_mae_mean.png}
+\end{frame}
+
+\begin{frame}[plain]
+\centering
+\includegraphics[width=\\paperwidth,height=\\paperheight,keepaspectratio]{llm_vad_prompt_lengths.png}
+\end{frame}
+
+\begin{frame}{Prompt Format and Style Control}
+\begin{itemize}
+  \item Prompt injection: [VAD: V=0.20, A=0.70, D=0.40] + user text.
+  \item Optional previous-turn VAD included in same block.
+  \item VAD conditions tone (empathy, grounding, brevity) without changing LLM weights.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{LLM Prompt Evaluation}
+\begin{itemize}
+  \item VAD benchmark: with-emotion prompts increased length for phi2, decreased length for tinyllama (see effect summary table in paper).
+  \item Mistral benchmark run at temperature 0.2, seed 1, n\_ctx=1024, max tokens=80.
+  \item VAD prompt variants (no-VAD, audio-VAD, text-VAD) logged for phi2, tinyllama, and mistral.
+  \item Empty responses observed in some VAD-prompted runs and are quantified in the appendix table.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Baselines}
+\begin{itemize}
+  \item VAD estimation: pretrained vs LoRA for both modalities.
+  \item Fusion: audio-only, text-only, avg, weighted, conf-weighted, linear regression.
+  \item Chatbot: no-VAD vs audio-VAD vs text-VAD prompts.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Qualitative Outputs}
+\begin{itemize}
+  \item Full qualitative comparison (4 prompt configurations x 3 LLMs x 2 turns) is included in the paper appendix.
+  \item Source CSV: runs/llm\_vad\_turns\_4pairs.csv
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Conclusion}
+\begin{itemize}
+  \item Multimodal VAD fusion improves affect estimation.
+  \item Prompted LLM responses leverage VAD without model changes.
+  \item Future work: cross-dataset generalization and prosody-aware fusion.
+\end{itemize}
+\end{frame}
+
+\end{document}
